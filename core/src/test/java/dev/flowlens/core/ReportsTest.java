@@ -65,6 +65,18 @@ class ReportsTest {
         assertTrue(compact.contains("Displayed 1 of 3 findings; omitted 2"));
         assertTrue(compact.length() <= Reports.CHARACTER_BUDGET);
     }
+    @Test void findingsReportKeepsEveryFindingButOmitsMethodGraph() throws Exception {
+        Map<String,Object> report = report(3, "review uncertainty");
+        report.put("methods", List.of(Map.of("id", "a/B#m()V", "instructions", List.of(Map.of("opcode", "ALOAD")))));
+        report.put("calls", List.of(Map.of("caller", "a/B#m()V", "name", "loadUrl")));
+        Reports.write(report, temporary, 1);
+
+        JsonObject gate = JsonParser.parseString(Files.readString(temporary.resolve("findings.json"))).getAsJsonObject();
+        assertEquals("partial", gate.getAsJsonObject("analysis").get("status").getAsString());
+        assertEquals(3, gate.getAsJsonArray("findings").size(), "The display limit must not hide gate findings");
+        assertFalse(gate.has("methods"));
+        assertFalse(gate.has("calls"));
+    }
     @Test void strictRulesRejectTyposAndFractionalArgument() throws Exception {
         String valid = "[{\"id\":\"s\",\"kind\":\"sink\",\"owner\":\"a/B\",\"name\":\"sink\",\"descriptor\":\"(Ljava/lang/String;)V\",\"argument\":0}]";
         Path file = temporary.resolve("rules.json");

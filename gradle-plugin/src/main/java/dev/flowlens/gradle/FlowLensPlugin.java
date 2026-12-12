@@ -16,6 +16,7 @@ public final class FlowLensPlugin implements Plugin<Project> {
     public void apply(Project project) {
         FlowLensExtension extension = project.getExtensions().create("flowLens", FlowLensExtension.class);
         extension.getMaxFindings().convention(20);
+        extension.getFailOnRules().convention(java.util.List.of());
 
         project.getPluginManager().withPlugin("com.android.application", ignored -> {
             ApplicationAndroidComponentsExtension androidComponents =
@@ -36,6 +37,15 @@ public final class FlowLensPlugin implements Plugin<Project> {
                         ScopedArtifact.CLASSES.INSTANCE,
                         AnalyzeFlowTask::getInputJars,
                         AnalyzeFlowTask::getInputDirectories);
+                project.getTasks().register("check" + variantName.substring(0, 1).toUpperCase(Locale.ROOT)
+                        + variantName.substring(1) + "Flow", CheckFlowTask.class, check -> {
+                    check.setGroup("verification");
+                    check.setDescription("Apply the Flow Lens finding policy for " + variantName);
+                    check.getFailOnRules().convention(extension.getFailOnRules());
+                    check.getFindingsFile().set(task.flatMap(analysis ->
+                            analysis.getOutputDirectory().file("findings.json")));
+                    check.dependsOn(task);
+                });
             });
         });
     }

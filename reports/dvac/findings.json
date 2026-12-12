@@ -1,0 +1,73 @@
+{
+  "analysis": {
+    "status": "complete-within-declared-scope",
+    "scope": "intraprocedural",
+    "classCount": 6694,
+    "methodCount": 52180,
+    "analyzedMethodCount": 49973,
+    "failedMethodCount": 0,
+    "findingCount": 1,
+    "availableRuleIds": [
+      "intent-data-string",
+      "intent-data-uri",
+      "intent-string-extra",
+      "runtime-exec",
+      "sql-exec",
+      "sql-exec-bind",
+      "webview-headers-review",
+      "webview-url"
+    ]
+  },
+  "findings": [
+    {
+      "id": "f-c9db5a6b86d53efe5e77781c",
+      "rule": "webview-headers-review",
+      "kind": "review-candidate",
+      "evidenceLevel": "local-url-source",
+      "source": {
+        "rule": "intent-string-extra",
+        "method": "com/zin/dvac/AuthActivity#onCreate(Landroid/os/Bundle;)V",
+        "instruction": 40,
+        "sourceFile": "AuthActivity.java",
+        "line": 31,
+        "owner": "android/content/Intent",
+        "name": "getStringExtra",
+        "descriptor": "(Ljava/lang/String;)Ljava/lang/String;"
+      },
+      "urlSources": [
+        {
+          "rule": "intent-string-extra",
+          "method": "com/zin/dvac/AuthActivity#onCreate(Landroid/os/Bundle;)V",
+          "instruction": 40,
+          "sourceFile": "AuthActivity.java",
+          "line": 31,
+          "owner": "android/content/Intent",
+          "name": "getStringExtra",
+          "descriptor": "(Ljava/lang/String;)Ljava/lang/String;"
+        }
+      ],
+      "sink": {
+        "rule": "webview-headers-review",
+        "method": "com/zin/dvac/AuthActivity#onCreate(Landroid/os/Bundle;)V",
+        "instruction": 62,
+        "sourceFile": "AuthActivity.java",
+        "line": 38,
+        "argument": 0,
+        "owner": "android/webkit/WebView",
+        "name": "loadUrl",
+        "descriptor": "(Ljava/lang/String;Ljava/util/Map;)V"
+      },
+      "headerArgument": 1,
+      "headerContents": "unresolved",
+      "uncertainty": [
+        "Android/runtime entry-point reachability and attacker control are unproven",
+        "Assumed unknown-call propagation from receiver/arguments to return at com/zin/dvac/AuthActivity#onCreate(Landroid/os/Bundle;)V@41 (android/net/Uri#parse(Ljava/lang/String;)Landroid/net/Uri;)",
+        "Assumed unknown-call propagation from receiver/arguments to return at com/zin/dvac/AuthActivity#onCreate(Landroid/os/Bundle;)V@60 (android/net/Uri#toString()Ljava/lang/String;)",
+        "Branch feasibility is not checked; joined control-flow paths may be infeasible",
+        "Cross-method and inter-component URL flow is not established",
+        "The Map argument is present, but its header names, values and token sensitivity are unobserved"
+      ],
+      "evidence": "The analyzed method invokes WebView.loadUrl(String, Map), and an Android Intent value reaches its URL argument within this method; Map contents are unresolved"
+    }
+  ]
+}

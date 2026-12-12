@@ -69,6 +69,8 @@ public final class BytecodeAnalyzer {
             "Multi-release JAR version overlays are excluded; only base .class entries are analyzed.",
             "Rules match exact JVM owner/name/descriptor; inherited declarations and overloads need their own rules.",
             "Missing debug information leaves source files or line numbers unavailable; input obfuscation is not reversed.");
+    private static final String WEBVIEW_HEADERS_REVIEW = "webview-headers-review";
+    private static final String WEBVIEW_HEADERS_DESCRIPTOR = "(Ljava/lang/String;Ljava/util/Map;)V";
 
     public Map<String, Object> analyze(List<Path> inputs, List<Rule> rules) {
         Objects.requireNonNull(inputs, "inputs");
@@ -76,6 +78,9 @@ public final class BytecodeAnalyzer {
         if (inputs.isEmpty()) throw new IllegalArgumentException("At least one class, JAR or class directory is required");
         Set<String> ids = new HashSet<>();
         for (Rule rule : rules) {
+            if (WEBVIEW_HEADERS_REVIEW.equals(rule.id())) {
+                throw new IllegalArgumentException("Reserved built-in rule id: " + WEBVIEW_HEADERS_REVIEW);
+            }
             if (!ids.add(rule.id())) throw new IllegalArgumentException("Duplicate rule id: " + rule.id());
         }
         SortedSet<String> warnings = new TreeSet<>();
@@ -160,7 +165,10 @@ public final class BytecodeAnalyzer {
                 "scope", "intraprocedural", "classCount", classes.size(), "methodCount", methods.size(),
                 "analyzedMethodCount", analyzed, "failedMethodCount", failed, "findingCount", findings.size(),
                 "reachability", "all-input-methods; Android/runtime reachability unproven",
-                "findingMeaning", "potential explicit-value flow, not proof of exploitability",
+                "findingMeaning", "potential explicit-value flow or overload review candidate, not proof of exploitability",
+                "availableRuleIds", java.util.stream.Stream.concat(
+                        rules.stream().map(Rule::id), java.util.stream.Stream.of(WEBVIEW_HEADERS_REVIEW))
+                        .sorted().toList(),
                 "coverage", LIMITATIONS,
                 "rules", rules.stream().sorted(Comparator.comparing(Rule::id))
                         .map(r -> map("id", r.id(), "kind", r.kind(), "owner", r.owner(), "name", r.name(),
@@ -175,6 +183,10 @@ public final class BytecodeAnalyzer {
         for (int index = 0; index < method.instructions.size(); index++) {
             AbstractInsnNode insn = method.instructions.get(index);
             if (!(insn instanceof MethodInsnNode call) || frames[index] == null) continue;
+            if (call.owner.equals("android/webkit/WebView") && call.name.equals("loadUrl")
+                    && call.desc.equals(WEBVIEW_HEADERS_DESCRIPTOR)) {
+                collectWebViewHeadersReview(clazz, methodId, call, index, lines[index], frames[index], findings);
+            }
             int argumentCount = Type.getArgumentTypes(call.desc).length;
             for (Rule rule : rules.stream().sorted(Comparator.comparing(Rule::id)).toList()) {
                 if (!rule.kind().equals("sink") || !rule.matches(call.owner, call.name, call.desc)) continue;
@@ -195,6 +207,42 @@ public final class BytecodeAnalyzer {
                 }
             }
         }
+    }
+
+    private static void collectWebViewHeadersReview(ClassNode clazz, String methodId, MethodInsnNode call,
+            int index, int line, Frame<TaintValue> frame, List<Map<String, Object>> findings) {
+        // The second argument exists, but Map contents cannot be inferred by this value-only interpreter.
+        TaintValue url = frame.getStack(frame.getStackSize() - 2);
+        List<Trace> urlTraces = url.traces.values().stream()
+                .filter(trace -> isAndroidUrlSource(trace.origin.location)).toList();
+        String evidenceLevel = urlTraces.isEmpty() ? "overload-only" : "local-url-source";
+        SortedSet<String> uncertainty = new TreeSet<>();
+        uncertainty.add("Android/runtime entry-point reachability and attacker control are unproven");
+        uncertainty.add("The Map argument is present, but its header names, values and token sensitivity are unobserved");
+        uncertainty.add("Cross-method and inter-component URL flow is not established");
+        uncertainty.add("Branch feasibility is not checked; joined control-flow paths may be infeasible");
+        for (Trace trace : urlTraces) uncertainty.addAll(trace.assumptions);
+        Map<String, Object> sink = map("rule", WEBVIEW_HEADERS_REVIEW, "method", methodId,
+                "instruction", index, "sourceFile", clazz.sourceFile, "line", line, "argument", 0,
+                "owner", call.owner, "name", call.name, "descriptor", call.desc);
+        findings.add(map("id", findingId(methodId + "@" + index + ":" + WEBVIEW_HEADERS_REVIEW),
+                "rule", WEBVIEW_HEADERS_REVIEW, "kind", "review-candidate", "evidenceLevel", evidenceLevel,
+                "source", urlTraces.isEmpty() ? null : urlTraces.get(0).origin.location,
+                "urlSources", urlTraces.stream().map(trace -> trace.origin.location).toList(),
+                "sink", sink, "headerArgument", 1, "headerContents", "unresolved",
+                "uncertainty", new ArrayList<>(uncertainty),
+                "evidence", urlTraces.isEmpty()
+                        ? "The analyzed method invokes WebView.loadUrl(String, Map); URL provenance and Map contents are unresolved"
+                        : "The analyzed method invokes WebView.loadUrl(String, Map), and an Android Intent value reaches its URL argument within this method; Map contents are unresolved"));
+    }
+
+    private static boolean isAndroidUrlSource(Map<String, Object> location) {
+        if (!"android/content/Intent".equals(location.get("owner"))) return false;
+        return switch (String.valueOf(location.get("name")) + location.get("descriptor")) {
+            case "getStringExtra(Ljava/lang/String;)Ljava/lang/String;", "getDataString()Ljava/lang/String;",
+                    "getData()Landroid/net/Uri;" -> true;
+            default -> false;
+        };
     }
 
     private static SortedMap<String, ClassNode> readClasses(List<Path> inputs, SortedSet<String> warnings) {

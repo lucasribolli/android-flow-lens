@@ -3,12 +3,14 @@ package dev.flowlens.gradle;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.gradle.api.GradleException;
 import org.gradle.api.Project;
 import org.gradle.testfixtures.ProjectBuilder;
 import org.junit.jupiter.api.Test;
@@ -32,6 +34,41 @@ class FlowLensPluginTest {
         assertNotNull(extension);
         assertEquals(20, extension.getMaxFindings().get());
         assertFalse(extension.getRulesFile().isPresent());
+        assertTrue(extension.getFailOnRules().get().isEmpty());
+    }
+
+    @Test
+    void gateBlocksOnlyConfiguredRulesAndRequiresCompleteAnalysis() throws IOException {
+        Project project = ProjectBuilder.builder().withProjectDir(temporaryDirectory.toFile()).build();
+        project.getPluginManager().apply(FlowLensPlugin.class);
+        Path index = temporaryDirectory.resolve("findings.json");
+        CheckFlowTask gate = project.getTasks().create("checkFixtureFlow", CheckFlowTask.class);
+        gate.getFindingsFile().set(project.getLayout().getProjectDirectory().file("findings.json"));
+        gate.getFailOnRules().set(List.of("webview-headers-review"));
+
+        Files.writeString(index, """
+                {"analysis":{"status":"complete-within-declared-scope",
+                             "availableRuleIds":["webview-headers-review","sql-exec","runtime-exec"]},
+                 "findings":[{"id":"review-1","rule":"webview-headers-review"},
+                             {"id":"other-1","rule":"sql-exec"}]}
+                """);
+        GradleException blocked = assertThrows(GradleException.class, gate::check);
+        assertTrue(blocked.getMessage().contains("review-1"));
+        assertFalse(blocked.getMessage().contains("other-1"));
+
+        gate.getFailOnRules().set(List.of("runtime-exec"));
+        gate.check();
+        gate.getFailOnRules().set(List.of("misspelled-rule"));
+        assertTrue(assertThrows(GradleException.class, gate::check).getMessage().contains("unknown rule ID"));
+        gate.getFailOnRules().set(List.of());
+        gate.check();
+
+        Files.writeString(index, """
+                {"analysis":{"status":"partial","availableRuleIds":[]},"findings":[]}
+                """);
+        assertTrue(assertThrows(GradleException.class, gate::check).getMessage().contains("not complete"));
+        Files.writeString(index, "{\"analysis\":{\"status\":\"complete-within-declared-scope\"}}");
+        assertTrue(assertThrows(GradleException.class, gate::check).getMessage().contains("missing array"));
     }
 
     @Test

@@ -7,5 +7,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".DeepLinkActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="flowlens-fixture" android:host="open" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".AuthenticatedWebViewActivity" android:exported="false" />
+        <activity android:name=".PublicWebViewActivity" android:exported="false" />
+        <activity android:name=".TrustedWebViewActivity" android:exported="false" />
     </application>
 </manifest>

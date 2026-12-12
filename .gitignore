@@ -2,3 +2,4 @@
 **/build/
 local.properties
 /reports/ovaa/retest-*/analysis.json
+/reports/**/analysis.json

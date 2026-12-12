@@ -1,0 +1,16 @@
+# DVAC WebView headers benchmark
+
+Tested [Damn Vulnerable Android Components](https://github.com/zinja-coder/Damn-Vulnerable-Android-Components) at commit [`95bb0a13e1860b4361d59cf5c62d60957141258f`](https://github.com/zinja-coder/Damn-Vulnerable-Android-Components/commit/95bb0a13e1860b4361d59cf5c62d60957141258f) with Flow Lens in a disposable checkout. This is an independent intentionally vulnerable Android project, not the user's prerelease app.
+
+The release analysis completed within its declared intraprocedural scope: 6,694 classes, 52,180 methods, zero failed method analyses, and one finding. The finding is `webview-headers-review` at [`AuthActivity.java:38`](https://github.com/zinja-coder/Damn-Vulnerable-Android-Components/blob/95bb0a13e1860b4361d59cf5c62d60957141258f/app/src/main/java/com/zin/dvac/AuthActivity.java#L38), with `local-url-source` provenance from `Intent.getStringExtra("webUri")` at line 31. The source has `headers.put("Auth", "bearer 123123")` at line 35; this is a hard-coded demonstration value, not a session token. [`PasswordManagerActivity.java:164–170`](https://github.com/zinja-coder/Damn-Vulnerable-Android-Components/blob/95bb0a13e1860b4361d59cf5c62d60957141258f/app/src/main/java/com/zin/dvac/PasswordManagerActivity.java#L164-L170) forwards the external extra to `AuthActivity`, and the [manifest](https://github.com/zinja-coder/Damn-Vulnerable-Android-Components/blob/95bb0a13e1860b4361d59cf5c62d60957141258f/app/src/main/AndroidManifest.xml#L43-L54) exports `PasswordManagerActivity` while keeping `AuthActivity` internal. Those cross-component and header-content facts were checked in source; **Flow Lens itself did not infer or prove them**. No dynamic network request was made.
+
+With `flowLens.failOnRules.set(listOf("webview-headers-review"))`, `:app:checkReleaseFlow` exited with code 1 and blocked the finding `f-c9db5a6b86d53efe5e77781c`. The saved [finding index](findings.json) includes all findings and analysis status, while [llm.md](llm.md) is the compact human/LLM review export. The full `analysis.json` was 438 MB because `ScopedArtifacts.Scope.ALL` includes dependencies; it is not stored here. The two saved files were about 4 KB each.
+
+Reproduction used a disposable DVAC clone. The upstream manifest references a missing `@drawable/dvac_round`, so the clone's `android:icon` and `android:roundIcon` were changed to the existing `@drawable/dvac` to let resource linking complete. Its checked-in `local.properties` SDK path was replaced with the local SDK path. The clone's `settings.gradle.kts` added `pluginManagement.includeBuild` pointing to this Flow Lens checkout, and `app/build.gradle.kts` applied `id("dev.flowlens.android")`. These test-only edits were not made upstream. The commands were:
+
+```sh
+./gradlew :app:analyzeReleaseFlow
+./gradlew :app:checkReleaseFlow  # with failOnRules configured as above; expected exit 1
+```
+
+This result establishes that the plugin can **flag a candidate** of the reported shape in another Android Gradle project and that the CI gate can stop a build. It does not establish coverage of every deeplink, every WebView wrapper, or the contents of arbitrary header maps. A true pass/fail test for the user's prerelease still requires that app's Gradle project or a compatible unminified build and a separate validation of its actual flow.

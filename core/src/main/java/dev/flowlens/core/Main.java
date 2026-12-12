@@ -25,7 +25,7 @@ public final class Main {
                             [--rules <rules.json>] [--max-findings 20]
                     explain --report <analysis.json> --method '<owner#name(descriptor)>'
                     Exit codes: 0 completed within declared scope, 1 failure, 2 partial analysis.
-                    Findings are candidates; zero findings do not establish safety.
+                    Findings are review candidates; zero findings do not establish safety.
                     """);
             return 0;
         }
@@ -63,7 +63,7 @@ public final class Main {
             Map<String, Object> report = new BytecodeAnalyzer().analyze(inputs, rules);
             Reports.write(report, output, maxFindings);
             var analysis = Reports.object(report.get("analysis"));
-            System.out.println("Status: " + analysis.get("status") + "; candidate flows: " + analysis.get("findingCount"));
+            System.out.println("Status: " + analysis.get("status") + "; candidate findings: " + analysis.get("findingCount"));
             System.out.println("Reports: " + output.toAbsolutePath().normalize());
             return "partial".equals(analysis.get("status")) ? 2 : 0;
         }

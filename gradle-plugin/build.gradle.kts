@@ -17,6 +17,7 @@ val standaloneRuntime by configurations.creating {
 }
 dependencies {
     implementation(project(":core"))
+    implementation("com.google.code.gson:gson:2.11.0")
     standaloneRuntime(project(":core"))
     compileOnly("com.android.tools.build:gradle-api:8.7.3")
     compileOnly("org.jetbrains.kotlin:kotlin-stdlib:1.9.24")

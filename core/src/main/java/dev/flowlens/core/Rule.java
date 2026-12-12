@@ -71,6 +71,10 @@ public record Rule(String id, String kind, String owner, String name, String des
         return List.of(
                 new Rule("intent-string-extra", "source", "android/content/Intent", "getStringExtra",
                         "(Ljava/lang/String;)Ljava/lang/String;", -1),
+                new Rule("intent-data-string", "source", "android/content/Intent", "getDataString",
+                        "()Ljava/lang/String;", -1),
+                new Rule("intent-data-uri", "source", "android/content/Intent", "getData",
+                        "()Landroid/net/Uri;", -1),
                 new Rule("sql-exec", "sink", "android/database/sqlite/SQLiteDatabase", "execSQL",
                         "(Ljava/lang/String;)V", 0),
                 new Rule("sql-exec-bind", "sink", "android/database/sqlite/SQLiteDatabase", "execSQL",
