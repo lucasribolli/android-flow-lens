@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.GsonBuilder;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.file.Files;
@@ -19,13 +20,14 @@ import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputFile;
+import org.gradle.api.tasks.OutputFile;
 import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
 
 /** Applies an explicit, project-owned CI policy to a complete Flow Lens finding index. */
-@DisableCachingByDefault(because = "A policy check has no output to cache")
+@DisableCachingByDefault(because = "The gate decision is a small CI report")
 public abstract class CheckFlowTask extends DefaultTask {
     @InputFile
     @PathSensitive(PathSensitivity.NONE)
@@ -33,6 +35,9 @@ public abstract class CheckFlowTask extends DefaultTask {
 
     @Input
     public abstract ListProperty<String> getFailOnRules();
+
+    @OutputFile
+    public abstract RegularFileProperty getDecisionFile();
 
     @TaskAction
     public void check() {
@@ -75,12 +80,34 @@ public abstract class CheckFlowTask extends DefaultTask {
         }
         JsonArray findings = requireArray(report, "findings", path);
         List<String> matches = new ArrayList<>();
+        JsonArray blockedFindings = new JsonArray();
         for (JsonElement element : findings) {
             if (!element.isJsonObject()) throw new GradleException("Invalid finding in " + path);
             JsonObject finding = element.getAsJsonObject();
             String rule = requireString(finding, "rule", path);
             String id = requireString(finding, "id", path);
-            if (blockedRules.contains(rule)) matches.add(id + " (" + rule + ")");
+            if (blockedRules.contains(rule)) {
+                matches.add(id + " (" + rule + ")");
+                JsonObject blockedFinding = new JsonObject();
+                blockedFinding.addProperty("id", id);
+                blockedFinding.addProperty("rule", rule);
+                blockedFindings.add(blockedFinding);
+            }
+        }
+        JsonObject decision = new JsonObject();
+        decision.addProperty("status", matches.isEmpty() ? "pass" : "blocked");
+        decision.addProperty("findingCount", findings.size());
+        decision.addProperty("blockedCount", matches.size());
+        JsonArray configuredRules = new JsonArray();
+        blockedRules.forEach(configuredRules::add);
+        decision.add("failOnRules", configuredRules);
+        decision.add("blockedFindings", blockedFindings);
+        Path decisionPath = getDecisionFile().get().getAsFile().toPath();
+        try {
+            Files.createDirectories(decisionPath.getParent());
+            Files.writeString(decisionPath, new GsonBuilder().setPrettyPrinting().create().toJson(decision));
+        } catch (IOException error) {
+            throw new GradleException("Cannot write Flow Lens gate decision: " + decisionPath, error);
         }
         getLogger().lifecycle("Flow Lens gate: {} findings, {} blocked by policy, {} configured rule(s)",
                 findings.size(), matches.size(), blockedRules.size());

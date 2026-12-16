@@ -44,6 +44,7 @@ class FlowLensPluginTest {
         Path index = temporaryDirectory.resolve("findings.json");
         CheckFlowTask gate = project.getTasks().create("checkFixtureFlow", CheckFlowTask.class);
         gate.getFindingsFile().set(project.getLayout().getProjectDirectory().file("findings.json"));
+        gate.getDecisionFile().set(project.getLayout().getProjectDirectory().file("gate.json"));
         gate.getFailOnRules().set(List.of("webview-headers-review"));
 
         Files.writeString(index, """
@@ -55,9 +56,14 @@ class FlowLensPluginTest {
         GradleException blocked = assertThrows(GradleException.class, gate::check);
         assertTrue(blocked.getMessage().contains("review-1"));
         assertFalse(blocked.getMessage().contains("other-1"));
+        String blockedDecision = Files.readString(temporaryDirectory.resolve("gate.json"));
+        assertTrue(blockedDecision.contains("\"status\": \"blocked\""));
+        assertTrue(blockedDecision.contains("\"id\": \"review-1\""));
+        assertFalse(blockedDecision.contains("other-1"));
 
         gate.getFailOnRules().set(List.of("runtime-exec"));
         gate.check();
+        assertTrue(Files.readString(temporaryDirectory.resolve("gate.json")).contains("\"status\": \"pass\""));
         gate.getFailOnRules().set(List.of("misspelled-rule"));
         assertTrue(assertThrows(GradleException.class, gate::check).getMessage().contains("unknown rule ID"));
         gate.getFailOnRules().set(List.of());

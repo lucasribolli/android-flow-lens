@@ -25,7 +25,7 @@ fontes Java/Kotlin → compilação da variante → classes antes do R8
                                            ↓
                      check<Variant>Flow + failOnRules
                                            ↓
-                          política de CI passa ou falha
+                        gate.json + passa ou falha
 ```
 
 O Gradle fornece classes do aplicativo e dependências no escopo `ALL`. O analisador percorre os métodos, identifica chamadas por assinatura JVM exata e propaga rótulos de fontes para argumentos de sinks dentro do **mesmo método**. O candidato `webview-headers-review` é separado das regras de taint: ele registra chamadas a `WebView.loadUrl(String, Map)` mesmo sem conseguir resolver a origem da URL. A análise pode ser custosa em projetos com muitas dependências; no DVAC, o `analysis.json` completo chegou a 438 MB.
@@ -37,8 +37,9 @@ Os relatórios são gravados em `<módulo>/build/reports/flowlens/<variant>/`:
 | `analysis.json` | Evidência completa: métodos, chamadas, CFG, avisos, achados e limites. Pode ser grande. |
 | `findings.json` | Estado da análise e **todos** os achados, sem o inventário volumoso. É a entrada do gate. |
 | `llm.md` | Resumo de revisão limitado por quantidade de achados (`maxFindings`, padrão 20) e por 24.000 caracteres Java. Não é um limite de tokens e pode omitir achados; informa quantos foram omitidos. |
+| `gate.json` | Decisão de `check<Variant>Flow`: regras em `failOnRules`, total de achados, IDs bloqueados e resultado `pass`/`blocked`. É escrito antes de o gate falhar por achados. |
 
-`check<Variant>Flow` depende de `analyze<Variant>Flow`. Ele falha se a análise for parcial, se um ID de regra configurado não existir ou se houver achados das regras listadas em `failOnRules`. Com a lista vazia, padrão atual, o gate fica **apenas informativo**. Essas tarefas não são conectadas automaticamente a `assemble` ou `bundle`; a pipeline deve chamá-las e fazer a publicação depender do sucesso do gate.
+`check<Variant>Flow` depende de `analyze<Variant>Flow`. Ele falha se a análise for parcial, se um ID de regra configurado não existir ou se houver achados das regras listadas em `failOnRules`. Com a lista vazia, padrão atual, o gate fica **apenas informativo**. `gate.json` registra a decisão quando a análise e a configuração de regras são válidas; erros anteriores à avaliação podem impedir sua geração. Essas tarefas não são conectadas automaticamente a `assemble` ou `bundle`; a pipeline deve chamá-las e fazer a publicação depender do sucesso do gate.
 
 ## Executar no aplicativo de exemplo
 

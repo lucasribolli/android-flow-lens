@@ -44,6 +44,8 @@ public final class FlowLensPlugin implements Plugin<Project> {
                     check.getFailOnRules().convention(extension.getFailOnRules());
                     check.getFindingsFile().set(task.flatMap(analysis ->
                             analysis.getOutputDirectory().file("findings.json")));
+                    check.getDecisionFile().set(task.flatMap(analysis ->
+                            analysis.getOutputDirectory().file("gate.json")));
                     check.dependsOn(task);
                 });
             });
